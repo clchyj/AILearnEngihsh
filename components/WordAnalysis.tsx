@@ -1,9 +1,9 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import OpenAI from 'openai'
 import { Button } from '@/components/ui/button'
 import { Volume2, X } from 'lucide-react'
+import { analyzeWords } from '@/utils/openai'
 
 interface WordDetail {
   word: string
@@ -21,41 +21,21 @@ interface WordAnalysisProps {
 export default function WordAnalysis({ sentence, onClose }: WordAnalysisProps) {
   const [words, setWords] = useState<WordDetail[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    analyzeWords()
+    analyzeWordsContent()
   }, [sentence])
 
-  const analyzeWords = async () => {
+  const analyzeWordsContent = async () => {
     setLoading(true)
+    setError(null)
     try {
-      const openai = new OpenAI({
-        apiKey: process.env.NEXT_PUBLIC_OPENAI_API_KEY,
-        dangerouslyAllowBrowser: true
-      })
-
-      const response = await openai.chat.completions.create({
-        model: "gpt-3.5-turbo",
-        messages: [
-          {
-            role: 'system',
-            content: 'Extract the important vocabulary words from the given English sentence and provide detailed analysis for each word including phonetic transcription, Chinese meaning, English definition, and an example sentence. Return as JSON array.'
-          },
-          {
-            role: 'user',
-            content: `Analyze this sentence: "${sentence}"`
-          }
-        ],
-        temperature: 0.3,
-      })
-
-      const content = response.choices[0]?.message?.content
-      if (content) {
-        const parsed = JSON.parse(content)
-        setWords(parsed)
-      }
-    } catch (error) {
+      const analyzedWords = await analyzeWords(sentence)
+      setWords(analyzedWords)
+    } catch (error: any) {
       console.error('Error analyzing words:', error)
+      setError(error.message || 'Failed to analyze words. Please check your AI configuration.')
     } finally {
       setLoading(false)
     }
@@ -84,7 +64,14 @@ export default function WordAnalysis({ sentence, onClose }: WordAnalysisProps) {
         <p className="text-gray-800 font-medium">{sentence}</p>
       </div>
 
-      {loading ? (
+      {error ? (
+        <div className="text-center py-4">
+          <p className="text-red-600 mb-2">{error}</p>
+          <Button onClick={analyzeWordsContent} variant="outline" size="sm">
+            Retry
+          </Button>
+        </div>
+      ) : loading ? (
         <div className="text-center py-4">Analyzing words...</div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

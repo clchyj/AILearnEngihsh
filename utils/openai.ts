@@ -1,12 +1,30 @@
 import OpenAI from 'openai'
-import { Conversation, DialogueLine } from '@/types'
+import { Conversation, DialogueLine, getAIConfig } from '@/types'
+import { getAIConfig as getConfig } from './ai-config'
 
-const openai = new OpenAI({
-  apiKey: process.env.NEXT_PUBLIC_OPENAI_API_KEY,
-  dangerouslyAllowBrowser: true
-})
+async function createAIClient() {
+  const config = getConfig()
+  
+  if (!config.apiKey) {
+    throw new Error('API Key is required. Please configure it in settings.')
+  }
+
+  const clientConfig: any = {
+    apiKey: config.apiKey,
+    dangerouslyAllowBrowser: true
+  }
+
+  if (config.baseURL && config.baseURL !== 'https://api.openai.com/v1') {
+    clientConfig.baseURL = config.baseURL
+  }
+
+  return new OpenAI(clientConfig)
+}
 
 export async function generateConversation(topic: string): Promise<Conversation> {
+  const config = getConfig()
+  const openai = await createAIClient()
+
   const prompt = `Generate a natural English conversation about "${topic}" between two people (A and B). 
   The conversation should have 6-8 lines total.
   For each line, provide:
@@ -37,7 +55,7 @@ export async function generateConversation(topic: string): Promise<Conversation>
 
   try {
     const response = await openai.chat.completions.create({
-      model: "gpt-3.5-turbo",
+      model: config.model,
       messages: [
         {
           role: "system",
@@ -48,7 +66,8 @@ export async function generateConversation(topic: string): Promise<Conversation>
           content: prompt
         }
       ],
-      temperature: 0.7,
+      temperature: config.temperature,
+      max_tokens: config.maxTokens,
     })
 
     const content = response.choices[0]?.message?.content
@@ -67,6 +86,38 @@ export async function generateConversation(topic: string): Promise<Conversation>
     }
   } catch (error) {
     console.error('Error generating conversation:', error)
+    throw error
+  }
+}
+
+export async function analyzeWords(sentence: string): Promise<any[]> {
+  const config = getConfig()
+  const openai = await createAIClient()
+
+  try {
+    const response = await openai.chat.completions.create({
+      model: config.model,
+      messages: [
+        {
+          role: 'system',
+          content: 'Extract the important vocabulary words from the given English sentence and provide detailed analysis for each word including phonetic transcription, Chinese meaning, English definition, and an example sentence. Return as JSON array.'
+        },
+        {
+          role: 'user',
+          content: `Analyze this sentence: "${sentence}"`
+        }
+      ],
+      temperature: 0.3,
+      max_tokens: config.maxTokens,
+    })
+
+    const content = response.choices[0]?.message?.content
+    if (content) {
+      return JSON.parse(content)
+    }
+    return []
+  } catch (error) {
+    console.error('Error analyzing words:', error)
     throw error
   }
 }
